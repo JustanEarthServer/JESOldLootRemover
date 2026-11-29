@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
@@ -19,6 +20,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -104,6 +106,20 @@ final class ContainerListener implements Listener {
         if (block.getState(false) instanceof Container) {
             Bukkit.getScheduler().runTask(plugin, () -> markSafe(block));
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGolemBuild(CreatureSpawnEvent event) {
+        if (event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.BUILD_COPPERGOLEM) return;
+        Block base = event.getLocation().getBlock();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            for (Block block : List.of(base, base.getRelative(BlockFace.DOWN))) {
+                if (block.getState(false) instanceof Container && !isSafe(block)) {
+                    markSafe(block);
+                    plugin.debug("Copper golem chest at " + where(block) + ", marked safe");
+                }
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -269,11 +285,16 @@ final class ContainerListener implements Listener {
         if (rows == null) return null;
         for (String[] row : rows) {
             CoreProtectAPI.ParseResult result = api.parseResult(row);
-            if (result.getActionId() == 1 && result.getType() == type && result.getTimestamp() >= cutoff) {
+            if (result.getActionId() == 1 && sameKind(result.getType(), type) && result.getTimestamp() >= cutoff) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean sameKind(Material logged, Material current) {
+        return logged == current || (logged != null
+                && logged.name().endsWith("COPPER_CHEST") && current.name().endsWith("COPPER_CHEST"));
     }
 
     private void finish(List<Block> blocks, List<Material> types, Boolean[] results, UUID opener, String cause) {
@@ -295,7 +316,7 @@ final class ContainerListener implements Listener {
                 allSafe = false;
                 continue;
             }
-            if (results[i]) {
+            if (results[i] || isSafe(block)) {
                 plugin.debug("Placed after cutoff, marked safe: " + where(block));
                 markSafe(block);
                 reopen = block;

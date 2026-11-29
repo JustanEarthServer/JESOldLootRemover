@@ -13,7 +13,8 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.2.build.+")
-    compileOnly("net.coreprotect:coreprotect:22.4") { isTransitive = false }}
+    compileOnly("net.coreprotect:coreprotect:22.4") { isTransitive = false }
+}
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
@@ -27,6 +28,7 @@ tasks {
 
     processResources {
         val props = mapOf("version" to version)
+        inputs.properties(props)
         filesMatching("plugin.yml") {
             expand(props)
         }
